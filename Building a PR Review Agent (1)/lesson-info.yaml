@@ -1,0 +1,8 @@
+type: framework
+custom_name: Building a PR Review Agent
+content:
+  - Initial setup
+  - Context manager agent
+  - Commentor agent
+  - Review and posting agent
+  - Integration with GitHub Actions workflows
