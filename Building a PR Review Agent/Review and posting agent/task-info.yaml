@@ -1,0 +1,17 @@
+type: edu
+files:
+  - name: ./test/__pycache__/tests.cpython-312.pyc
+    visible: true
+    learner_created: true
+  - name: ./test/__pycache__/__init__.cpython-312.pyc
+    visible: true
+    learner_created: true
+  - name: ./__pycache__/main.cpython-312.pyc
+    visible: true
+    learner_created: true
+feedback_link: https://hyperskill.org/projects/528/stages/3082/implement#comment
+status: Failed
+feedback:
+  message: "Wrong answer in test #4"
+  time: "Sun, 31 May 2026 23:20:20 UTC"
+record: -1

@@ -11,7 +11,7 @@ programming_language: Python
 programming_language_version: 3.10
 environment: unittest
 content:
-  - Building a PR Review Agent (1)
+  - Building a PR Review Agent
 additional_files:
   - name: requirements.txt
     visible: true

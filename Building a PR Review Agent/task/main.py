@@ -34,7 +34,13 @@ llm = OpenAILike (
 )
 
 # My own public GitHub repository URL if needed.
-repo_url = "https://github.com/fvreys/recipes-api-main.git"
+# repo_url = "https://github.com/fvreys/recipes-api-main.git"
+# pr_number_environment = os.getenv("PR_NUMBER") or 2
+repo_url = os.getenv("REPOSITORY") or "https://github.com/fvreys/recipes-api-main.git"
+pr_number_raw = os.getenv("PR_NUMBER") or "2"
+if not pr_number_raw:
+    raise RuntimeError("PR_NUMBER is not set.")
+pr_number_environment = int(pr_number_raw)
 
 
 # TOOLS
@@ -45,21 +51,39 @@ def get_repository(file_path: str):
         raise RuntimeError ("GITHUB_TOKEN is not set.")
     git = Github (auth=Auth.Token (github_token))
 
-    if (not file_path or file_path.strip () in {".", "/"}) \
-            or (file_path == "") or (file_path is None):
-        final_repo_url = repo_url
-    else:
-        final_repo_url = file_path.strip ()
+    # if (not file_path or file_path.strip () in {".", "/"}) \
+    #         or (file_path == "") or (file_path is None):
+    #     final_repo_url = repo_url
+    # else:
+    #     final_repo_url = file_path.strip ()
+    #
+    # repo_name = final_repo_url.split ('/')[-1].replace ('.git', '')
+    # username = final_repo_url.split ('/')[-2]
+    # full_repo_name = f"{username}/{repo_name}"
+    # repo = git.get_repo (full_repo_name)
+    # return repo
 
-    repo_name = final_repo_url.split ('/')[-1].replace ('.git', '')
-    username = final_repo_url.split ('/')[-2]
-    full_repo_name = f"{username}/{repo_name}"
-    repo = git.get_repo (full_repo_name)
-    return repo
+    repository_value = (file_path or "").strip() or repo_url
+
+    if repository_value.startswith("https://github.com/"):
+        repository_value = repository_value.removeprefix("https://github.com/")
+        repository_value = repository_value.removesuffix(".git")
+
+    repository_value = repository_value.strip("/")
+
+    if repository_value.count("/") != 1:
+        raise ValueError(
+            "Repository must be in 'owner/repo' format or be a full GitHub repository URL."
+        )
+
+    return git.get_repo(repository_value)
+
 
 
 def get_pr_details(pr_number: int, file_path: str) -> dict[str, int | str | list[Any]]:
     """ Given a pull request number, return details about the pull request such as the author, title, body, commit SHAs, state, and more. """
+    if file_path is None or file_path == "":
+        file_path = repo_url
     repo = get_repository (file_path)
     pr = repo.get_pull (pr_number)
 
@@ -82,6 +106,8 @@ def get_pr_commit_details(pr_number: int, file_path: str) -> list[dict[str, Any]
     """ Given a pull request number, return details about the commits in the pull request such as the commit SHAs, commit messages, and more. """
     " IMPROVEMENT: Given a commit SHA, return all changed files in the commit "
     " commit = repo.get_commit(head_sha) / for f in commit.files: "
+    if file_path is None or file_path == "":
+        file_path = repo_url
     pr_details = get_pr_details (pr_number, file_path)
     # print (f'*** commit details {pr_details}')
     repo = get_repository (file_path)
@@ -106,6 +132,8 @@ def get_pr_commit_details(pr_number: int, file_path: str) -> list[dict[str, Any]
 
 def get_file(file_path: str, file_to_fetch: str) -> str:
     """ With a given file path and file name, fetch the contents of a file from the repository """
+    if file_path is None or file_path == "":
+        file_path = repo_url
     if not file_to_fetch or not file_to_fetch.strip ():
         raise ValueError ("file_to_fetch must be provided.")
     try:
@@ -127,8 +155,10 @@ async def add_summary_to_state(ctxt: Context, new_summary: str) -> str:
     """ Add a summary to the state, with as input the summary. """
     async with ctxt.store.edit_state() as ctxt_state:
         summary = ctxt_state.get("summary", [])
+        if not isinstance(summary, list):
+            summary = []
         summary.append(new_summary)
-        ctxt_state["state"]["summary"] = summary
+        ctxt_state["summary"] = summary
     return "Summary added to state."
 
 
@@ -136,19 +166,23 @@ async def add_comment_to_state(ctxt: Context, draft_comment: str) -> str:
     """Add the draft PR review comment to the state, with as input the draft PR review comment."""
     async with ctxt.store.edit_state() as ctxt_state:
         comment = ctxt_state.get("comment", [])
+        if not isinstance(comment, list):
+            comment = []
         comment.append(draft_comment)
-        ctxt_state["state"]["comment"] = comment
-        ctxt_state["state"]["review_comment"] = draft_comment
+        ctxt_state["comment"] = comment
+        ctxt_state["review_comment"] = draft_comment
     return "New PR comment added to state."
 
 
 async def add_final_review_to_state(ctxt: Context, final_review: str) -> str:
     """ A tool to add the final review to the state """
     async with ctxt.store.edit_state() as ctxt_state:
-        comment = ctxt_state.get("review", [])
-        comment.append(final_review)
-        ctxt_state["state"]["review"] = comment
-        ctxt_state["state"]["final_review"] = final_review
+        review = ctxt_state.get("review", [])
+        if not isinstance (review, list):
+            review = []
+        review.append(final_review)
+        ctxt_state["review"] = review
+        ctxt_state["final_review"] = final_review
     return "Final review added to state."
 
 
@@ -157,6 +191,8 @@ def post_final_review(pr_number: int, comment: str, file_path: str = "") -> str:
     Takes a PR number and a review comment, fetches the pull request,
     and posts the comment as a pull request review body.
     """
+    if file_path is None or file_path == "":
+        file_path = repo_url
     if not comment or not comment.strip():
         raise ValueError("Comment must be provided.")
 
@@ -267,21 +303,17 @@ workflow_agent = AgentWorkflow(
     agents=[context_agent, commentor_agent, review_and_posting_agent],
     root_agent=review_and_posting_agent.name,
     initial_state={
-        "summary": "",
-        "comment": "",
+        "summary": [],
+        "comment": [],
         "review_comment": "",
-        "review": "",
+        "review": [],
         "final_review": "",
     },
 )
 
 
 async def main():
-    query = await asyncio.to_thread(input, "My question is: ")
-    query = query.strip()
-    if not query:
-        print ("Please provide a question or instruction for the agent.")
-        return
+    query = f"Write a review for PR: {pr_number_environment}"
 
     ctx = Context(workflow_agent)
     handler = workflow_agent.run(query, ctx=ctx)
@@ -306,3 +338,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run (main ())
+    # git.close()
